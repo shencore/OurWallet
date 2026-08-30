@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>家庭记账</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <!-- 顶部栏 -->
+  <div class="topbar">
+    <h1>💰 家庭记账</h1>
+    <div class="topbar-center" id="todayDisplay"></div>
+    <div class="actions">
+      <button class="btn btn-ghost" onclick="openAddModal()">+ 新增记录</button>
+      <button class="btn btn-ghost" onclick="importExcel()">导入 Excel</button>
+      <button class="btn btn-ghost" onclick="exportExcel()">导出 Excel</button>
+      <button class="btn btn-ghost" onclick="backupDb()">备份数据库</button>
+      <button class="btn btn-ghost btn-data-folder" title="打开数据库所在文件夹" onclick="openDataFolder()">📁 数据文件夹</button>
+      <button class="btn btn-ghost" onclick="openBookModal()">管理账本</button>
+      <button class="btn btn-ghost btn-more" title="更多" onclick="toggleMoreMenu(event)">⋮</button>
+      <div class="more-menu" id="moreMenu">
+        <button class="m-add" onclick="closeMoreMenu();openAddModal()">➕ 新增记录</button>
+        <button id="mEditToggle" class="m-edit-toggle" onclick="toggleEditMode()">✏️ 开启编辑模式</button>
+        <button onclick="closeMoreMenu();importExcel()">📥 导入 Excel</button>
+        <button onclick="closeMoreMenu();exportExcel()">📤 导出 Excel</button>
+        <button onclick="closeMoreMenu();backupDb()">🗄️ 备份数据库</button>
+        <button onclick="closeMoreMenu();openBookModal()">📖 管理账本</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- 侧边栏 -->
+    <div class="sidebar">
+      <h3>视图</h3>
+      <div class="nav-item active" data-view="records" onclick="switchView('records')">
+        <span class="nav-icon">📋</span> 记录列表
+      </div>
+      <div class="nav-item" data-view="stats" onclick="switchView('stats')">
+        <span class="nav-icon">📊</span> 统计分析
+      </div>
+      <h3>账本</h3>
+      <div id="bookList"></div>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+      <!-- 记录列表视图 -->
+      <div id="view-records">
+        <div class="page-title">
+          <span id="pageTitle">所有记录</span>
+        </div>
+        <div class="stats-grid" id="statsGrid"></div>
+        <div class="toolbar">
+          <div class="search">
+            <input type="text" id="searchInput" placeholder="搜索备注或分类..." oninput="onSearch()">
+          </div>
+          <div class="filter-row">
+            <select id="yearFilter" onchange="loadData()">
+              <option value="">全部年份</option>
+            </select>
+            <select id="sortSelect" class="sort-select" onchange="onSortSelect(this.value)">
+              <option value="date-asc">日期排序</option>
+              <option value="amount-desc">金额排序</option>
+            </select>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ 新增</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="sortable" style="width:60px" data-sort="id" onclick="sortBy('id')">ID <span class="sort-icon"></span></th>
+                <th class="sortable" style="width:100px" data-sort="book" onclick="sortBy('book')">账本 <span class="sort-icon"></span></th>
+                <th class="sortable active" style="width:120px" data-sort="date" onclick="sortBy('date')">到期日 <span class="sort-icon"></span></th>
+                <th class="sortable" style="width:120px" data-sort="amount" onclick="sortBy('amount')">金额 <span class="sort-icon"></span></th>
+                <th class="sortable" data-sort="notes" onclick="sortBy('notes')">备注 <span class="sort-icon"></span></th>
+                <th class="sortable" style="width:80px" data-sort="category" onclick="sortBy('category')">分类 <span class="sort-icon"></span></th>
+                <th style="width:140px">操作</th>
+              </tr>
+            </thead>
+            <tbody id="recordsBody">
+              <tr class="empty-row"><td colspan="7">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="cards" id="recordsCards"></div>
+        <div class="pager" id="pager"></div>
+      </div>
+
+      <!-- 统计视图 -->
+      <div id="view-stats" style="display:none">
+        <div class="page-title"><span>统计分析</span></div>
+        <div class="stats-grid" id="statsGrid2"></div>
+        <div class="chart-container">
+          <h3>年度汇总</h3>
+          <div class="bar-chart" id="yearlyChart"></div>
+        </div>
+        <div class="chart-container">
+          <h3>月度汇总（最近 12 个月）</h3>
+          <div class="bar-chart" id="monthlyChart"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 新增/编辑记录模态框 -->
+<div class="modal-overlay" id="recordModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalTitle">新增记录</h3>
+      <button class="modal-close" onclick="closeModal('recordModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="recordId">
+      <div class="form-group">
+        <label>账本</label>
+        <select id="fBook"></select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>金额（元）</label>
+          <input type="number" id="fAmount" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>到期日</label>
+          <input type="date" id="fDate">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>分类</label>
+        <input type="text" id="fCategory" placeholder="如：工资、转账、利息...">
+      </div>
+      <div class="form-group">
+        <label>备注</label>
+        <textarea id="fNotes" placeholder="可填写银行、卡号、说明等"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" style="background:#e5e7eb" onclick="closeModal('recordModal')">取消</button>
+      <button class="btn btn-primary btn-sm" onclick="saveRecord()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 账本管理模态框 -->
+<div class="modal-overlay" id="bookModal">
+  <div class="modal" style="width:600px">
+    <div class="modal-header">
+      <h3>账本管理</h3>
+      <button class="modal-close" onclick="closeModal('bookModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label>名称</label>
+          <input type="text" id="bName" placeholder="如 张三的账本、家庭共用" maxlength="50">
+        </div>
+        <div class="form-group" style="flex:0 0 100px">
+          <label>颜色</label>
+          <input type="color" id="bColor" value="#3b82f6" style="height:38px; padding:2px">
+        </div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="addBook()">+ 添加账本</button>
+      <hr style="margin:16px 0; border:none; border-top:1px solid var(--border)">
+      <div style="font-size:12px; color:var(--text-light); margin-bottom:8px">
+        账本名称即唯一标识（Excel 导出时也作为工作表名）；拖动行首 ⠿ 或使用 ▲▼ 调整顺序，排在第一位的账本即启动软件时默认展示的账本
+      </div>
+      <table>
+        <thead>
+          <tr><th style="width:32px"></th><th>名称</th><th>颜色</th><th>记录数</th><th>操作</th></tr>
+        </thead>
+        <tbody id="bookTableBody"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" style="background:#e5e7eb" onclick="closeModal('bookModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<button class="fab" onclick="openAddModal()" title="新增记录">＋</button>
+<div class="toast" id="toast"></div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script src="bridge.js"></script>
+<script src="core.js"></script>
+<script src="xlsxio.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

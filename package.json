@@ -1,0 +1,19 @@
+{
+  "name": "ourwallet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "家庭记账 - 四平台本地记账应用 (Tauri 2)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "android:init": "tauri android init",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build --apk"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "jsdom": "^30.0.1",
+    "sql.js": "^1.14.2"
+  }
+}

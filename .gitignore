@@ -1,0 +1,18 @@
+# 依赖与构建产物
+node_modules/
+src-tauri/target/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/build/
+src-tauri/gen/android/buildSrc/build/
+src-tauri/gen/android/local.properties
+
+# 签名密钥与凭据（绝不入库）
+signing/
+src-tauri/gen/android/keystore.properties
+*.keystore
+*.jks
+
+# 本地测试产物
+tests/out_*
+*.log
