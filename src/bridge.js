@@ -31,9 +31,13 @@
     return global.__TAURI__ || null;
   }
 
-  function rawInvoke(cmd, args) {
+  function rawInvoke(cmd, args, options) {
     const core = tauriGlobals().core;
-    return core.invoke(cmd, args);
+    // 兼容 core.invoke(cmd, args, options) 三参签名：
+    //   - args 为普通对象 → JSON body（用于 sql/dialog 等普通命令）
+    //   - args 为 Uint8Array/ArrayBuffer → Raw body（用于 fs|write_file 写二进制）
+    //   - options.headers → 附加到请求头（write_file 的 path 走这里）
+    return core.invoke(cmd, args, options);
   }
 
   function debugLog(msg) {
@@ -216,7 +220,19 @@
       throw new Error('浏览器模式不支持任意路径写入');
     }
     const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    await rawInvoke('plugin:fs|write_file', { path, contents: Array.from(arr) });
+    // 修复：write_file 命令要求 path 走请求头、contents 走原始二进制 body。
+    // 旧实现 `rawInvoke('plugin:fs|write_file', { path, contents: Array.from(arr) })`
+    // 把 path/contents 包成普通对象 → body 变成 JSON 对象，而 Rust 端
+    //   request.headers().get("path")  → None（"missing file path"）
+    //   request.body()                 → InvokeBody::Json(Object)（"unexpected invoke body"）
+    // 双重不匹配，导致 Windows / Android 导出 xlsx 全部失败。
+    // 正确写法（与官方 @tauri-apps/plugin-fs writeFile 一致）：
+    //   - path 经 options.headers 传递（Rust 端 percent_decode + SafeFilePath::from_str）
+    //   - Uint8Array 直接作为 payload → InvokeBody::Raw（原始字节 body）
+    //   - 安卓不支持 Raw body，会自动退化为 Json(Array)，Rust 端同样能解析
+    await rawInvoke('plugin:fs|write_file', arr, {
+      headers: { path: encodeURIComponent(path) }
+    });
   };
 
   /** 统一导出入口：桌面弹保存对话框；移动端优先 SAF 另存为，
@@ -232,7 +248,12 @@
     } catch (e) {
       debugLog('保存对话框不可用，退回数据目录: ' + e);
     }
-    if (!path && Bridge.mobile) {
+    // 安卓 SAF 对话框返回 content:// URI，但 plugin:fs|write_file 底层用
+    // std::fs 无法识别 content:// 路径，必须退回应用私有目录。
+    // 旧逻辑只在 path 为 null 时回退，但 SAF 返回了非空 content:// URI，
+    // 导致回退不触发、write_file 直接报错。
+    const isContentUri = typeof path === 'string' && path.startsWith('content://');
+    if ((!path || isContentUri) && Bridge.mobile) {
       // Android 退路：写到应用数据目录
       const dbp = await Bridge.dbFilePath();
       const dir = dbp.slice(0, Math.max(dbp.lastIndexOf('/'), dbp.lastIndexOf('\\')));
